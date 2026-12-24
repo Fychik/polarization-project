@@ -25,8 +25,9 @@ PERTURBATIONS = {
     ),
     "phase": (
         "Фазовый шум", "σφ — стандартное отклонение, рад", math.pi,
-        "Независимые случайные фазы меняют интерференцию, сохраняя интенсивности "
-        "каналов при 0° и 90°. σφ — стандартное отклонение фазы одной компоненты.",
+        "Фазовые возмущения меняют интерференционную картину, но не влияют на "
+        "интенсивности отдельных ортогональных каналов при 0° и 90°. "
+        "σφ — стандартное отклонение фазы одной компоненты.",
     ),
     "crosstalk": (
         "Симметричное смешение", "ε — коэффициент смешения (безразм.)", 0.60,
@@ -54,6 +55,7 @@ SCENARIOS = {
     "Симметричное смешение": ("crosstalk", 0.20, 45, 0.0),
     "Поворот поляризации": ("rotation", 0.25, 45, 0.0),
 }
+CUSTOM_SCENARIO = "Пользовательские настройки"
 DEFAULTS = {"theta": 45, "phi0": 0.0, "kind": "none", "seed": 1}
 ERROR_CMAP = colormaps["inferno"]
 IMAGE_WIDTH = 128
@@ -64,15 +66,30 @@ def select_angle(angle: int) -> None:
 
 
 def apply_scenario() -> None:
-    kind, level, theta, phi0 = SCENARIOS[st.session_state.scenario]
+    scenario = st.session_state.scenario
+    if scenario == CUSTOM_SCENARIO:
+        return
+    kind, level, theta, phi0 = SCENARIOS[scenario]
     st.session_state.update(kind=kind, theta=theta, phi0=phi0, seed=DEFAULTS["seed"])
     if kind != "none":
         st.session_state[f"level_{kind}"] = level
 
 
+def current_scenario() -> str:
+    state = st.session_state
+    if state.kind in ("amplitude", "phase") and state.seed != DEFAULTS["seed"]:
+        return CUSTOM_SCENARIO
+    level = state.get(f"level_{state.kind}", 0.0)
+    for name, (kind, preset_level, theta, phi0) in SCENARIOS.items():
+        if (state.kind == kind and state.theta == theta
+                and math.isclose(state.phi0, phi0, abs_tol=1e-12)
+                and math.isclose(level, preset_level, abs_tol=1e-12)):
+            return name
+    return CUSTOM_SCENARIO
+
+
 def reset_parameters() -> None:
     st.session_state.update(DEFAULTS)
-    st.session_state.scenario = next(iter(SCENARIOS))
     for kind in PERTURBATIONS:
         if kind != "none":
             st.session_state[f"level_{kind}"] = 0.0
@@ -96,28 +113,29 @@ def show_frame(column, intensity: np.ndarray, title: str, scale_max: float, *, e
     column.caption(f"**{title}**  \nВыше шкалы: {saturation}")
 
 
-def show_error_scale() -> None:
+def show_error_scale(scale_max: int) -> None:
     colors = ", ".join(to_hex(ERROR_CMAP(value)) for value in np.linspace(0, 1, 17))
-    ticks = "".join(f"<span>{label}</span>" for label in ("0", "0,25", "0,50", "0,75", "1"))
+    labels = (f"{value:g}".replace(".", ",") for value in np.linspace(0, scale_max, 5))
+    ticks = "".join(f"<span>{label}</span>" for label in labels)
     st.markdown(
-        f'<div class="error-scale" role="img" aria-label="Шкала абсолютной ошибки от 0 до 1">'
+        f'<div class="error-scale" role="img" aria-label="Шкала абсолютной ошибки от 0 до {scale_max}">'
         f'<div class="error-gradient" style="background:linear-gradient(90deg, {colors})"></div>'
         f'<div class="error-ticks">{ticks}</div></div>',
         unsafe_allow_html=True,
     )
 
 
-def show_metrics(metrics: dict[str, float]) -> None:
+def show_metrics(metrics: dict[str, float], *, show_criteria: bool = True) -> None:
     psnr, corr = metrics["psnr"], metrics["corr"]
     psnr_value = "∞" if psnr == math.inf else f"{psnr:.2f} дБ"
-    psnr_status = f":green[✓ {psnr_value}]" if psnr >= 25 else f":red[✕ {psnr_value}]"
+    if show_criteria:
+        psnr_value = f":green[✓ {psnr_value}]" if psnr >= 25 else f":red[✕ {psnr_value}]"
+    corr_value = f"{corr:.4f}"
     if math.isnan(corr):
-        corr_status = ":gray[— не определена]"
-    elif corr >= 0.9:
-        corr_status = f":green[✓ {corr:.4f}]"
-    else:
-        corr_status = f":red[✕ {corr:.4f}]"
-    st.markdown(f"**MSE** {metrics['mse']:.3g} · **PSNR** {psnr_status} · **ρ** {corr_status}")
+        corr_value = ":gray[— не определена]"
+    elif show_criteria:
+        corr_value = f":green[✓ {corr_value}]" if corr >= 0.9 else f":red[✕ {corr_value}]"
+    st.markdown(f"**MSE** {metrics['mse']:.3g} · **PSNR** {psnr_value} · **ρ** {corr_value}")
 
 
 def show_demo(i1, i2, phi0, theta, kind, level, seed) -> None:
@@ -130,11 +148,18 @@ def show_demo(i1, i2, phi0, theta, kind, level, seed) -> None:
         ex_used, ey_used = apply_perturbation(ex, ey, kind, level, np.random.default_rng(seed))
 
     st.markdown(f"#### Кадр анализатора · θ = {theta}°")
-    ideal, measured, settings = st.columns([1, 1, 2], gap="small")
-    show_frame(ideal, analyzer(ex, ey, theta), "Идеальный", 2)
-    show_frame(measured, analyzer(ex_used, ey_used, theta), "После возмущения", 2)
-    settings.markdown(f"**{PERTURBATIONS[kind][0]}** · φ₀ = {phi0:.3f} рад")
-    settings.caption("Общая шкала кадров [0, 2]. Значения выше шкалы показаны белым.")
+    reference = analyzer(ex, ey, theta)
+    perturbed = analyzer(ex_used, ey_used, theta)
+    frame_peak = 2
+    ideal, measured, difference, settings = st.columns([1, 1, 1, 2], gap="small")
+    show_frame(ideal, reference, "Идеальный", frame_peak)
+    show_frame(measured, perturbed, "После возмущения", frame_peak)
+    show_frame(difference, np.abs(perturbed - reference), "Ошибка |ΔI|", frame_peak, error=True)
+    with settings:
+        st.markdown(f"**{PERTURBATIONS[kind][0]}** · φ₀ = {phi0:.3f} рад")
+        st.caption("Шкала яркости и абсолютной ошибки [0, 2].")
+        show_error_scale(frame_peak)
+    show_metrics(quality(reference, perturbed, peak=frame_peak), show_criteria=False)
 
     st.markdown("#### Восстановление каналов")
     st.caption("Шкала яркости и ошибки [0, 1]. Критерии: PSNR ≥ 25 дБ и ρ ≥ 0,9. Метрики — без обрезания.")
@@ -149,7 +174,7 @@ def show_demo(i1, i2, phi0, theta, kind, level, seed) -> None:
             show_frame(difference, np.abs(restored - reference), "Ошибка |ΔI|", 1, error=True)
             show_metrics(quality(reference, restored))
     st.caption("Абсолютная ошибка |ΔI| · общая шкала обеих карт")
-    show_error_scale()
+    show_error_scale(1)
 
 
 def show_experiment() -> None:
@@ -215,11 +240,13 @@ def main() -> None:
 
     with st.sidebar:
         st.markdown("#### Параметры демонстрации")
-        st.selectbox("Готовый сценарий", list(SCENARIOS), key="scenario")
-        apply_button, reset_button = st.columns(2, gap="small")
-        apply_button.button("Применить", on_click=apply_scenario, type="primary")
-        reset_button.button("Сбросить", on_click=reset_parameters,
-                            help="Возвращает параметры по умолчанию, сохраняя загруженные изображения.")
+        scenario = current_scenario()
+        # В старых версиях Streamlit изменение списка создаёт новый виджет.
+        st.session_state.scenario = scenario
+        scenarios = [CUSTOM_SCENARIO, *SCENARIOS] if scenario == CUSTOM_SCENARIO else list(SCENARIOS)
+        st.selectbox("Готовый сценарий", scenarios, key="scenario", on_change=apply_scenario)
+        st.button("Сбросить", on_click=reset_parameters,
+                  help="Возвращает параметры по умолчанию, сохраняя загруженные изображения.")
         phi0 = st.slider("Начальная разность фаз φ₀, рад", 0.0, math.tau,
                          step=math.tau / 720, format="%.4f", key="phi0")
         theta = st.slider("Угол анализатора θ, °", 0, 180, key="theta")
