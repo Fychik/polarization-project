@@ -165,7 +165,7 @@ def show_demo(i1, i2, phi0, theta, kind, level, seed) -> None:
         st.markdown(f"**{PERTURBATIONS[kind][0]}** · φ₀ = {phi0:.3f} рад")
         st.caption("Шкала яркости и абсолютной ошибки [0, 2].")
         show_error_scale(frame_peak)
-    show_metrics(quality(reference, perturbed, peak=frame_peak), show_criteria=False)
+        show_metrics(quality(reference, perturbed, peak=frame_peak), show_criteria=False)
 
     st.markdown("#### Восстановление каналов")
     st.caption("Шкала яркости и ошибки [0, 1]. Критерии: PSNR ≥ 25 дБ и ρ ≥ 0,9. Метрики — без обрезания.")
