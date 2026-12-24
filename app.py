@@ -206,7 +206,7 @@ def main() -> None:
         unsafe_allow_html=True,
     )
     st.title("Поляризационное кодирование")
-    st.caption("Авторы: Бильков Алексей, Суворов Сергей")
+    st.caption("Авторы: Бильков Алексей, Суворов Сергей, Крылов Тимофей")
     fallback_1 = ASSETS / "image_1_symbol.png"
     fallback_2 = ASSETS / "image_2_landscape.png"
 

@@ -1,6 +1,6 @@
 # Поляризационное кодирование двух изображений
 
-**Бильков Алексей, Суворов Сергей · Университет ИТМО**
+**Бильков Алексей, Суворов Сергей, Крылов Тимофей · Университет ИТМО**
 
 [![Открыть интерактивную демонстрацию в Streamlit](https://img.shields.io/badge/Открыть_демонстрацию-Streamlit-2563EB?style=for-the-badge&logo=streamlit&logoColor=white)](https://polarization-itmo.streamlit.app/)
 
