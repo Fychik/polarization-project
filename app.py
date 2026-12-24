@@ -230,6 +230,7 @@ def main() -> None:
         [data-testid="stVerticalBlock"] {gap: .55rem;}
         [data-testid="stHeading"] h1 {font-size: clamp(1.7rem, 3vw, 2.35rem);}
         [data-testid="stMainBlockContainer"] h4 {padding: .3rem 0 .2rem;}
+        [data-testid="stMarkdownContainer"]:has(> .error-scale) {margin-bottom: 0;}
         .error-scale {max-width: 13rem;}
         .error-gradient {height: .55rem; border: 1px solid #53627a; border-radius: .2rem;}
         .error-ticks {display: flex; justify-content: space-between; font-size: .75rem;}
