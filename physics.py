@@ -9,6 +9,7 @@ import numpy as np
 
 Array = np.ndarray
 Perturbation = Literal["amplitude", "phase", "crosstalk"]
+ROUNDING_TOL = 8 * math.ulp(1.0)
 
 
 def _intensity_array(image: Array) -> Array:
@@ -37,6 +38,12 @@ def encode(image_1: Array, image_2: Array, phi0: float = 0.0) -> tuple[Array, Ar
 
 def analyzer(ex: Array, ey: Array, theta_deg: float) -> Array:
     """Возвращает интенсивность за линейным анализатором под углом theta_deg."""
+    # На осях ортогональная компонента должна исключаться точно.
+    axis = theta_deg % 180
+    if axis == 0:
+        return np.abs(ex) ** 2
+    if axis == 90:
+        return np.abs(ey) ** 2
     theta = np.deg2rad(theta_deg)
     transmitted = ex * np.cos(theta) + ey * np.sin(theta)
     return np.abs(transmitted) ** 2
@@ -136,8 +143,10 @@ def mse(reference: Array, restored: Array) -> float:
 def _psnr_from_mse(value: float, peak: float) -> float:
     if not math.isfinite(peak) or peak <= 0:
         raise ValueError("Опорная интенсивность PSNR должна быть положительной и конечной.")
-    # Ошибки уровня машинной точности считаем идеальным совпадением.
-    return math.inf if value < 1e-15 else 20 * math.log10(peak) - 10 * math.log10(value)
+    # Сравниваем с машинной точностью ошибку интенсивности, а не её квадрат.
+    if math.sqrt(value) <= ROUNDING_TOL * peak:
+        return math.inf
+    return 20 * math.log10(peak) - 10 * math.log10(value)
 
 
 def psnr(reference: Array, restored: Array, peak: float = 1.0) -> float:
@@ -146,16 +155,17 @@ def psnr(reference: Array, restored: Array, peak: float = 1.0) -> float:
 
 def corr(reference: Array, restored: Array) -> float:
     x, y = _metric_arrays(reference, restored)
-    # Среднее константного массива может отличаться от его значения из-за округления.
-    if np.all(x == x.flat[0]) or np.all(y == y.flat[0]):
-        return math.nan
+    # Округление не должно создавать корреляцию между однотонными кадрами.
+    for frame in (x, y):
+        if math.isclose(frame.min(), frame.max(), rel_tol=ROUNDING_TOL, abs_tol=ROUNDING_TOL):
+            return math.nan
     x_centered, y_centered = x - x.mean(), y - y.mean()
     denominator = np.sqrt(np.sum(x_centered**2) * np.sum(y_centered**2))
     return math.nan if denominator == 0 else float(np.sum(x_centered * y_centered) / denominator)
 
 
 def quality(reference: Array, restored: Array, peak: float = 1.0) -> dict[str, float]:
-    """Метрики по исходным интенсивностям; peak = 1 для каналов, 2 для кадра 45°."""
+    """Метрики без обрезания интенсивностей; peak = 1 для каналов, 2 для кадра анализатора."""
     value = mse(reference, restored)
     return {"mse": value, "psnr": _psnr_from_mse(value, peak), "corr": corr(reference, restored)}
 

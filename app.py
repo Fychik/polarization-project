@@ -8,7 +8,7 @@ import numpy as np
 import streamlit as st
 from matplotlib import colormaps
 from matplotlib.colors import to_hex
-from PIL import Image
+from PIL import Image, ImageOps
 
 from create_sources import main as create_sources
 from physics import analyzer, apply_perturbation, crosstalk_rotation, encode, quality
@@ -97,6 +97,12 @@ def reset_parameters() -> None:
 
 def read_image(uploaded, fallback: Path) -> np.ndarray:
     with Image.open(uploaded if uploaded is not None else fallback) as image:
+        if uploaded is not None:
+            ImageOps.exif_transpose(image, in_place=True)
+        if image.format == "PNG" and image.mode in ("I", "I;16"):
+            # Перевод в L ограничил бы все 16-битные яркости значением 255.
+            pixels = np.asarray(image.convert("F").resize((128, 128)), dtype=float)
+            return np.clip(pixels / 65535.0, 0.0, 1.0)
         return np.asarray(image.convert("L").resize((128, 128)), dtype=float) / 255.0
 
 
@@ -281,6 +287,8 @@ def main() -> None:
                 create_sources(overwrite=False)
             i1 = read_image(file_1, fallback_1)
             i2 = read_image(file_2, fallback_2)
+        except Image.DecompressionBombError:
+            st.error("Изображение слишком большое. Уменьшите его размер и загрузите снова.")
         except (OSError, ValueError):
             st.error("Не удалось прочитать изображение. Проверьте файл или выберите другой.")
         else:

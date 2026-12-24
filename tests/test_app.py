@@ -2,7 +2,7 @@ import math
 import unittest
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 from matplotlib import colormaps
@@ -154,6 +154,40 @@ class TestDemonstration(unittest.TestCase):
         self.run_app()
         self.assertFalse(self.app.error)
         self.assertIn("**ρ** 1.0000", self.frame_metrics())
+
+    @unittest.skipUnless(hasattr(AppTest, "file_uploader"), "В этой версии AppTest нет поддержки загрузки файлов")
+    def test_oversized_upload_shows_error_and_can_be_removed(self):
+        content = BytesIO()
+        Image.new("L", (3000, 3000)).save(content, format="PNG")
+        self.app.file_uploader(key="one").set_value(("large.png", content.getvalue(), "image/png"))
+        with patch.object(Image, "MAX_IMAGE_PIXELS", 3_000_000):
+            self.run_app()
+        self.assertIn("Изображение слишком большое", self.app.error[0].value)
+
+        self.app.file_uploader(key="one").clear()
+        self.run_app()
+        self.assertFalse(self.app.error)
+        self.assertIn("**MSE** 0 · **PSNR** ∞", self.frame_metrics())
+
+
+class TestUploadedImages(unittest.TestCase):
+    def test_preserves_16_bit_png_gradient(self):
+        pixels = np.tile(np.linspace(0, 65535, 128, dtype=np.uint16), (128, 1))
+        content = BytesIO()
+        Image.fromarray(pixels).save(content, format="PNG")
+        np.testing.assert_allclose(read_image(content, None), pixels / 65535.0)
+
+    def test_uses_jpeg_exif_orientation(self):
+        image = Image.new("L", (16, 8))
+        image.paste(255, (0, 0, 8, 8))
+        exif = image.getexif()
+        exif[274] = 6  # Поворот на 90° по часовой стрелке.
+        content = BytesIO()
+        image.save(content, format="JPEG", exif=exif)
+
+        pixels = read_image(content, None)
+        self.assertGreater(pixels[:32, 96:].mean(), 0.95)
+        self.assertLess(pixels[96:, :32].mean(), 0.05)
 
 
 class TestErrorMap(unittest.TestCase):

@@ -73,6 +73,20 @@ class PhysicsTests(unittest.TestCase):
                 np.testing.assert_allclose(analyzer(px, py, 0), self.i1, atol=1e-12, rtol=0)
                 np.testing.assert_allclose(analyzer(px, py, 90), self.i2, atol=1e-12, rtol=0)
 
+    def test_analyzer_axes_exclude_the_other_channel_exactly(self):
+        ex, ey = encode(self.i1, np.zeros_like(self.i2), math.pi / 4)
+        np.testing.assert_array_equal(analyzer(ex, ey, 90), np.zeros_like(self.i2))
+        np.testing.assert_array_equal(analyzer(ex, ey, 180), analyzer(ex, ey, 0))
+
+    def test_rounding_does_not_create_correlation_for_flat_channels(self):
+        ex, ey = encode(self.i1, np.ones_like(self.i2), math.pi / 4)
+        px, py = phase_pert(ex, ey, math.pi, np.random.default_rng(1))
+        metrics = quality(analyzer(ex, ey, 90), analyzer(px, py, 90))
+        self.assertEqual(metrics["psnr"], math.inf)
+        self.assertTrue(math.isnan(metrics["corr"]))
+        near_flat = np.array([[1.0, math.nextafter(1.0, 2.0)]])
+        self.assertTrue(math.isnan(quality(near_flat, near_flat)["corr"]))
+
     def test_crosstalk_uses_required_formula(self):
         ex, ey = encode(self.i1, self.i2)
         px, py = crosstalk(ex, ey, 0.1)
@@ -131,6 +145,11 @@ class PhysicsTests(unittest.TestCase):
         self.assertAlmostEqual(channel["corr"], 1.0)
         self.assertAlmostEqual(channel["psnr"], 10 * math.log10(6 / 7))
         self.assertAlmostEqual(frame["psnr"] - channel["psnr"], 20 * math.log10(2))
+
+    def test_small_nonzero_error_has_finite_psnr(self):
+        metrics = quality(self.i1, self.i1 + 1e-8, peak=2.0)
+        self.assertGreater(metrics["mse"], 0)
+        self.assertAlmostEqual(metrics["psnr"], 10 * math.log10(4 / metrics["mse"]))
 
     def test_constant_images_have_undefined_correlation(self):
         for intensity in (0.0, 0.1, 1.0):
