@@ -1,0 +1,23 @@
+__pycache__/
+.matplotlib/
+*.pyc
+.pytest_cache/
+.venv/
+.venv-*/
+venv/
+env/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+secrets.toml
+.netrc
+.git-credentials
+*.pem
+*.key
+
+# График из другой учебной работы.
+/АЧХ_полином.png
