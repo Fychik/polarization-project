@@ -162,7 +162,7 @@ def show_demo(i1, i2, phi0, theta, kind, level, seed) -> None:
     show_frame(measured, perturbed, "После возмущения", frame_peak)
     show_frame(difference, np.abs(perturbed - reference), "Ошибка |ΔI|", frame_peak, error=True)
     with settings:
-        st.markdown(f"**{PERTURBATIONS[kind][0]}** · φ₀ = {phi0:.3f} рад")
+        st.markdown(f"**{PERTURBATIONS[kind][0]}**; φ₀ = {phi0:.3f} рад")
         st.caption("Шкала яркости и абсолютной ошибки [0, 2].")
         show_error_scale(frame_peak)
         show_metrics(quality(reference, perturbed, peak=frame_peak), show_criteria=False)
